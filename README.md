@@ -36,6 +36,18 @@ Verified end to end against the real model on CPU:
 
 That second case is the whole design in one line: the model is untrusted, the platform enforces.
 
+## Speed
+
+`Llm__Mode=Hybrid` puts a deterministic router in front of the model. Measured on this CPU box:
+
+| Path | Sales question | Stock question |
+|---|---|---|
+| Model only (1.5B Q4) | 15.9 s | 13.1 s |
+| Hybrid | 0.40 s | 0.02 s |
+
+Known shapes never touch the model; the tail still does. A 0.5B model was tried and rejected, it was
+faster but got the branch wrong.
+
 ## What is deliberately not here yet
 
 | Missing | Why |

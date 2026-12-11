@@ -23,6 +23,21 @@ Last updated: 11 December 2026
 Open issue found by that run: the composer streams token by token, so a number can be split across
 chunks. Sentence-level TTS needs a buffer that releases only at a number boundary.
 
+## Speed: hybrid router (measured on this CPU box)
+
+| Path | Sales question | Stock question | Unknown question |
+|---|---|---|---|
+| Model only (Qwen2.5-1.5B Q4) | 15.9 s | 13.1 s | 2.2 s |
+| **Hybrid (router first)** | **0.40 s** | **0.02 s** | 9.5 s (falls through to the model) |
+
+The router resolves the branch from an alias table and picks the tool deterministically, and a
+template composer writes the answer straight from the tool result. No model, no tokens, no risk of
+inventing a number. The model is kept for the long tail only.
+
+A smaller model was tested and rejected: **Qwen2.5-0.5B Q4** (491 MB) was ~3x faster but returned
+`branchId: "عريش النهاردة"` instead of `ARISH`, and echoed the schema on the ambiguous case.
+Smaller was not better here, less model in the hot path was.
+
 ## Built as a port, not yet a real adapter
 
 | Port | Shipped adapter | Next adapter |

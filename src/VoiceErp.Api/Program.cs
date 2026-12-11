@@ -3,6 +3,7 @@ using VoiceErp.Api.Hosting;
 using VoiceErp.Application.Abstractions;
 using VoiceErp.Application.Models;
 using VoiceErp.Application.Orchestration;
+using VoiceErp.Application.Routing;
 using VoiceErp.Infrastructure.Ai;
 using VoiceErp.Infrastructure.Auditing;
 using VoiceErp.Infrastructure.Erp;
@@ -26,17 +27,35 @@ builder.Services.AddScoped<IErpDataSource, FakeErpDataSource>();
 var llamaOptions = builder.Configuration.GetSection("Llm").Get<LlamaOptions>() ?? new LlamaOptions();
 builder.Services.AddSingleton(llamaOptions);
 
-if (string.Equals(builder.Configuration["Llm:Mode"], "LlamaServer", StringComparison.OrdinalIgnoreCase))
+builder.Services.AddSingleton<IBranchDirectory, FakeBranchDirectory>();
+builder.Services.AddSingleton<FastRouter>();
+
+var mode = builder.Configuration["Llm:Mode"] ?? "Offline";
+
+if (string.Equals(mode, "Offline", StringComparison.OrdinalIgnoreCase))
 {
-    builder.Services.AddHttpClient<ILlmClient, LlamaServerClient>(client =>
+    builder.Services.AddScoped<ILlmClient, DeterministicLlmClient>();
+}
+else
+{
+    builder.Services.AddHttpClient<LlamaServerClient>(client =>
     {
         client.BaseAddress = new Uri(llamaOptions.BaseAddress);
         client.Timeout = TimeSpan.FromSeconds(llamaOptions.RequestTimeoutSeconds);
     });
-}
-else
-{
-    builder.Services.AddScoped<ILlmClient, DeterministicLlmClient>();
+
+    if (string.Equals(mode, "Hybrid", StringComparison.OrdinalIgnoreCase))
+    {
+        // Fast deterministic router for the known shapes, model only for the long tail.
+        builder.Services.AddScoped<ILlmClient>(sp => new HybridLlmClient(
+            sp.GetRequiredService<FastRouter>(),
+            sp.GetRequiredService<IBranchDirectory>(),
+            sp.GetRequiredService<LlamaServerClient>()));
+    }
+    else
+    {
+        builder.Services.AddScoped<ILlmClient>(sp => sp.GetRequiredService<LlamaServerClient>());
+    }
 }
 builder.Services.AddScoped<IPolicyGate, PolicyGate>();
 builder.Services.AddScoped<IResponseVerifier, ResponseVerifier>();

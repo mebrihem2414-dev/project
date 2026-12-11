@@ -23,7 +23,21 @@ builder.Services.AddDbContext<VoiceErpDbContext>(options =>
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IErpDataSource, FakeErpDataSource>();
-builder.Services.AddScoped<ILlmClient, DeterministicLlmClient>();
+var llamaOptions = builder.Configuration.GetSection("Llm").Get<LlamaOptions>() ?? new LlamaOptions();
+builder.Services.AddSingleton(llamaOptions);
+
+if (string.Equals(builder.Configuration["Llm:Mode"], "LlamaServer", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddHttpClient<ILlmClient, LlamaServerClient>(client =>
+    {
+        client.BaseAddress = new Uri(llamaOptions.BaseAddress);
+        client.Timeout = TimeSpan.FromSeconds(llamaOptions.RequestTimeoutSeconds);
+    });
+}
+else
+{
+    builder.Services.AddScoped<ILlmClient, DeterministicLlmClient>();
+}
 builder.Services.AddScoped<IPolicyGate, PolicyGate>();
 builder.Services.AddScoped<IResponseVerifier, ResponseVerifier>();
 builder.Services.AddScoped<IAuditLog, HashChainedAuditLog>();

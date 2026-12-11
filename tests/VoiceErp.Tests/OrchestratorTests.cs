@@ -35,7 +35,8 @@ public class OrchestratorTests
             new PolicyGate(),
             new ResponseVerifier(),
             store,
-            new HashChainedAuditLog(db));
+            new HashChainedAuditLog(db),
+            erp);
 
         return (orchestrator, conversation.Id);
     }

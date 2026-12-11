@@ -16,11 +16,31 @@ Talk to your ERP. Egyptian Arabic or English in, a spoken answer backed by a vet
 - Hash-chained audit log, tamper evident.
 - 9 tests, including the orchestrator end to end against the seeded fake ERP.
 
+## Local model, actually running
+
+`scripts/fetch-model.sh` pulls **Qwen2.5-1.5B-Instruct Q4_K_M** (~1.1 GB, runs on CPU).
+`scripts/run-llm.sh` starts llama.cpp's OpenAI-compatible server. Set `Llm__Mode=LlamaServer`
+and the API uses it instead of the offline stub.
+
+Verified end to end against the real model on CPU:
+
+```
+> مبيعات فرع العريش النهاردة كام؟
+  planner -> {"tool":"get_branch_sales","arguments":{"branchId":"arish","period":"day"}}
+  answer  -> 18450 EGP   (response verifier: verified)
+
+> المبيعات كام النهاردة؟
+  planner -> invented a branch id
+  platform -> ClarifyingQuestion, the invented branch never reached the ERP
+```
+
+That second case is the whole design in one line: the model is untrusted, the platform enforces.
+
 ## What is deliberately not here yet
 
 | Missing | Why |
 |---|---|
-| Real LLM planning | `ILlmClient` has a deterministic stub; `LlamaServerClient` is the next adapter |
+| Real LLM planning | done, `LlamaServerClient` verified against Qwen2.5-1.5B on CPU |
 | STT / TTS | ports exist, sidecar containers are placeholders |
 | Real ERP adapter | needs the customer schema; `FakeErpDataSource` ships instead |
 | Voice transport | the orchestrator already emits the event stream SignalR will carry |

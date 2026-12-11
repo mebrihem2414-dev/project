@@ -12,11 +12,22 @@ Last updated: 11 December 2026
 - Hash-chained audit log with `VerifyChainAsync`.
 - SSE streaming contract implemented on `/api/v1/conversations/{id}/messages`.
 
+## Local LLM verified on CPU
+
+`LlamaServerClient` was exercised against `Qwen2.5-1.5B-Instruct-Q4_K_M` through llama.cpp:
+
+- correct tool call from an Egyptian Arabic question, answer 18450 EGP, verifier passed
+- when the branch was omitted the model invented `branchId`, and the platform turned that into a
+  clarifying question instead of querying the ERP
+
+Open issue found by that run: the composer streams token by token, so a number can be split across
+chunks. Sentence-level TTS needs a buffer that releases only at a number boundary.
+
 ## Built as a port, not yet a real adapter
 
 | Port | Shipped adapter | Next adapter |
 |---|---|---|
-| `ILlmClient` | `DeterministicLlmClient` (keyword intent, template answer) | `LlamaServerClient` over the OpenAI-compatible endpoint |
+| `ILlmClient` | `DeterministicLlmClient` (offline) and `LlamaServerClient` (llama.cpp, verified) | a larger model on GPU for the pilot |
 | `ISttClient` | none | whisper.cpp sidecar |
 | `ITtsClient` | none | Piper sidecar |
 | `IErpDataSource` | `FakeErpDataSource` (seeded, deterministic) | `PostgresErpDataSource` once the schema arrives |

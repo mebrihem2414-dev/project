@@ -10,3 +10,4 @@ obj/
 .env
 appsettings.Development.local.json
 TestResults/
+models/

@@ -18,7 +18,8 @@ public sealed class ConversationOrchestrator(
     IPolicyGate policy,
     IResponseVerifier verifier,
     IConversationStore store,
-    IAuditLog audit)
+    IAuditLog audit,
+    IErpDataSource erp)
 {
     public async IAsyncEnumerable<AssistantEvent> HandleTextAsync(
         Guid conversationId,
@@ -63,6 +64,18 @@ public sealed class ConversationOrchestrator(
         if (tool is null)
         {
             yield return new ErrorEvent("TOOL_NOT_FOUND", $"Unknown tool {call.Name}.");
+            yield break;
+        }
+
+        // The model is untrusted: a branch id it invented must never reach the ERP.
+        var branchId = TryReadBranch(call.ArgumentsJson);
+        if (branchId is not null && !await erp.BranchExistsAsync(branchId, ct))
+        {
+            turn.Answer = "عن أي فرع؟ العريش ولا القاهرة ولا الإسكندرية؟";
+            turn.Verified = true;
+            turn.LatencyMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            await store.AppendTurnAsync(turn, ct);
+            yield return new ClarifyingQuestion(turn.Answer);
             yield break;
         }
 
@@ -132,6 +145,19 @@ public sealed class ConversationOrchestrator(
         }
 
         yield return new AnswerCompleted(turn.Id, check.Ok, outcome.Provenance);
+    }
+
+    private static string? TryReadBranch(string argumentsJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(argumentsJson);
+            return doc.RootElement.TryGetProperty("branchId", out var b) ? b.GetString() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     public static string Serialize(object value) => JsonSerializer.Serialize(value);

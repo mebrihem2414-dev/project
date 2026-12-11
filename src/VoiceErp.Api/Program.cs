@@ -63,7 +63,7 @@ app.MapPost("/api/v1/conversations/{id:guid}/messages", async (
 
     await foreach (var evt in orchestrator.HandleTextAsync(id, request.Text, ct))
     {
-        await http.Response.WriteAsync($"event: {evt.Type}\ndata: {System.Text.Json.JsonSerializer.Serialize(evt)}\n\n", ct);
+        await http.Response.WriteAsync($"event: {evt.Type}\ndata: {System.Text.Json.JsonSerializer.Serialize(evt, evt.GetType())}\n\n", ct);
         await http.Response.Body.FlushAsync(ct);
     }
 });

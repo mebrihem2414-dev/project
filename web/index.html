@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoiceERP — تجربة</title>
+<style>
+  :root{
+    --bg:#0f1115; --card:#171a21; --line:#262b36; --txt:#e9edf5; --muted:#8b93a7;
+    --saffron:#e8a13a; --ok:#3fb27f; --bad:#e05555;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif;
+    display:flex;flex-direction:column;min-height:100vh}
+  header{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--saffron)}
+  h1{font-size:16px;margin:0;font-weight:600}
+  header small{color:var(--muted);margin-inline-start:auto;font-size:12px}
+  main{flex:1;overflow-y:auto;padding:18px 16px 8px;display:flex;flex-direction:column;gap:12px}
+  .msg{max-width:88%;padding:12px 14px;border-radius:14px;line-height:1.65;font-size:15px;white-space:pre-wrap}
+  .me{align-self:flex-start;background:#1f2531;border:1px solid var(--line)}
+  .bot{align-self:flex-end;background:linear-gradient(180deg,#1d2330,#181c25);border:1px solid #2b3341}
+  .trace{align-self:flex-end;max-width:88%;font-size:12px;color:var(--muted);
+    border:1px dashed #333b4b;border-radius:10px;padding:8px 10px;line-height:1.7;font-family:ui-monospace,Menlo,monospace;direction:ltr;text-align:left}
+  .trace b{color:var(--saffron);font-weight:600}
+  .ok{color:var(--ok)} .bad{color:var(--bad)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 10px}
+  .chip{background:#1b202a;border:1px solid var(--line);color:var(--txt);border-radius:999px;
+    padding:7px 13px;font-size:13px;cursor:pointer;font-family:inherit}
+  .chip:hover{border-color:var(--saffron)}
+  form{display:flex;gap:8px;padding:12px 16px 20px;border-top:1px solid var(--line);background:var(--bg)}
+  input{flex:1;background:#141821;border:1px solid var(--line);border-radius:12px;color:var(--txt);
+    padding:13px 14px;font-size:15px;font-family:inherit;outline:none}
+  input:focus{border-color:var(--saffron)}
+  button.send{background:var(--saffron);color:#171100;border:0;border-radius:12px;padding:0 20px;
+    font-size:15px;font-weight:700;font-family:inherit;cursor:pointer}
+  .note{padding:0 16px 14px;color:var(--muted);font-size:11.5px;line-height:1.6}
+</style>
+</head>
+<body>
+<header><span class="dot"></span><h1>VoiceERP</h1><small>نسخة تجريبية</small></header>
+<main id="log">
+  <div class="msg bot">أهلاً. اسألني عن مبيعات فرع أو المخزون الناقص. جرّب: مبيعات فرع العريش النهاردة كام؟</div>
+</main>
+<div class="chips">
+  <button class="chip" data-q="مبيعات فرع العريش النهاردة كام؟">مبيعات العريش</button>
+  <button class="chip" data-q="المخزون الناقص في القاهرة">نواقص القاهرة</button>
+  <button class="chip" data-q="مبيعات فرع القاهرة الشهر ده">مبيعات القاهرة شهر</button>
+  <button class="chip" data-q="قارنلي بين الفروع">سؤال غامض</button>
+</div>
+<form id="f"><input id="q" placeholder="اكتب سؤالك…" autocomplete="off"><button class="send">اسأل</button></form>
+<div class="note">دي نسخة تجريبية بتشتغل في المتصفح بنفس منطق المشروع: توجيه سريع من غير موديل، بيانات ERP تجريبية، وفحص للأرقام قبل الرد. مفيش موديل شغال هنا، عشان كده الأسئلة الغامضة بترجع بسؤال توضيحي.</div>
+
+<script>
+const BRANCHES = [
+  {id:"ARISH", name:"فرع العريش",   aliases:["العريش","عريش","arish"], sales:18450, items:[
+    {n:"زيت عافية 1 لتر", on:6, unit:"كرتونة"}, {n:"سكر ناعم 1 كجم", on:11, unit:"كرتونة"}]},
+  {id:"CAIRO", name:"فرع القاهرة",  aliases:["القاهرة","قاهرة","cairo"], sales:42100, items:[
+    {n:"شاي العروسة 250 جم", on:9, unit:"كرتونة"}]},
+  {id:"ALEX",  name:"فرع الإسكندرية", aliases:["الإسكندرية","الاسكندرية","اسكندرية","alex"], sales:27300, items:[]}
+];
+const SALES=["مبيعات","المبيعات","بيع","sales","ايراد","إيراد"];
+const STOCK=["مخزون","المخزون","ناقص","نواقص","stock","inventory"];
+
+function route(text){
+  const intent = SALES.some(w=>text.includes(w)) ? "get_branch_sales"
+               : STOCK.some(w=>text.includes(w)) ? "get_low_stock" : null;
+  if(!intent) return {ok:false, reason:"NO_INTENT"};
+  const hits = BRANCHES.filter(b=>b.aliases.some(a=>text.toLowerCase().includes(a.toLowerCase())));
+  if(hits.length!==1) return {ok:false, reason: hits.length? "AMBIGUOUS":"NO_BRANCH"};
+  const b = hits[0];
+  const period = /الشهر|month/.test(text) ? "month" : /الاسبوع|الأسبوع|week/.test(text) ? "week" : "today";
+  return {ok:true, tool:intent, args:intent==="get_branch_sales"?{branchId:b.id,period}:{branchId:b.id,threshold:20}, branch:b, period};
+}
+
+function tool(intent,args){
+  const b = BRANCHES.find(x=>x.id===args.branchId);
+  if(intent==="get_branch_sales"){
+    const days = args.period==="month"?30:args.period==="week"?7:1;
+    return {branchName:b.name, total:b.sales*days, currency:"EGP", invoiceCount:days*7};
+  }
+  return {branchId:b.id, items:b.items};
+}
+
+function compose(intent,data){
+  if(intent==="get_branch_sales") return `مبيعات ${data.branchName} النهاردة ${data.total.toLocaleString("en-US")} ${data.currency}.`;
+  if(!data.items.length) return "مفيش أصناف ناقصة في الفرع ده.";
+  return "الأصناف الناقصة: " + data.items.map(i=>`${i.n} باقي منه ${i.on} ${i.unit}`).join("، و") + ".";
+}
+
+function verify(answer,data){
+  const allowed = new Set((JSON.stringify(data).match(/\d[\d,\.]*/g)||[]).map(s=>s.replace(/,/g,"")));
+  const found = answer.match(/\d[\d,\.]*/g)||[];
+  const bad = found.filter(n=>!allowed.has(n.replace(/,/g,"")));
+  return {ok:bad.length===0, bad};
+}
+
+const log=document.getElementById("log");
+function add(cls,text){const d=document.createElement("div");d.className="msg "+cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d;}
+function trace(html){const d=document.createElement("div");d.className="trace";d.innerHTML=html;log.appendChild(d);log.scrollTop=log.scrollHeight;}
+
+function ask(text){
+  if(!text.trim()) return;
+  add("me",text);
+  const t0=performance.now();
+  const r=route(text);
+  if(!r.ok){
+    const q = r.reason==="NO_BRANCH"||r.reason==="AMBIGUOUS"
+      ? "عن أي فرع؟ العريش ولا القاهرة ولا الإسكندرية؟"
+      : "مش فاهم الطلب. تحدد تقصد مبيعات ولا مخزون؟";
+    trace(`<b>router</b> → ${r.reason}<br><b>answer</b> → clarifying question`);
+    setTimeout(()=>add("bot",q),180);
+    return;
+  }
+  const data=tool(r.tool,r.args);
+  const answer=compose(r.tool,data);
+  const v=verify(answer,data);
+  trace(`<b>router</b> → ${r.tool} ${JSON.stringify(r.args)}<br>`+
+        `<b>erp</b> → ${JSON.stringify(data)}<br>`+
+        `<b>verify</b> → ${v.ok?'<span class="ok">passed</span>':'<span class="bad">blocked '+v.bad.join(",")+'</span>'}<br>`+
+        `<b>latency</b> → ${(performance.now()-t0).toFixed(1)} ms`);
+  setTimeout(()=>add("bot",answer),180);
+}
+
+document.querySelectorAll(".chip").forEach(c=>c.onclick=()=>ask(c.dataset.q));
+document.getElementById("f").onsubmit=e=>{e.preventDefault();const i=document.getElementById("q");ask(i.value);i.value="";};
+</script>
+</body>
+</html>

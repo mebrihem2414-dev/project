@@ -1,0 +1,42 @@
+# Default topology: on-prem. Everything the product needs on one box.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__System: "Host=postgres;Database=voiceerp;Username=voiceerp;Password=${POSTGRES_PASSWORD:-change-me}"
+    ports: ["8080:8080"]
+    depends_on: [postgres, redis]
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: voiceerp
+      POSTGRES_USER: voiceerp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    ports: ["5432:5432"]
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  # --- AI sidecars: placeholders, swap the image for the real one when the model is chosen ---
+  stt:
+    image: ghcr.io/ggerganov/whisper.cpp:main
+    command: ["--help"]
+    profiles: ["ai"]
+
+  tts:
+    image: rhasspy/wyoming-piper:latest
+    profiles: ["ai"]
+
+  llm:
+    image: ghcr.io/ggerganov/llama.cpp:server
+    command: ["--help"]
+    profiles: ["ai"]
+
+volumes:
+  pgdata:
